@@ -57,8 +57,18 @@ def _extract_json(text: str) -> dict:
 def _prompt(topic: str, n: int) -> str:
     return (
         f"Create a short-form history video about: {topic}.\n"
-        f"Use between 4 and {n} scenes. Total narration should be ~110-150 words.\n"
-        f"Respond with JSON matching exactly this shape:\n{SCHEMA_HINT}"
+        f"Use exactly {min(n, 5)} scenes.\n"
+        "Rules:\n"
+        "- Each scene's narration MUST be 25-35 words (2 sentences). Total 120-160 words.\n"
+        "- Each caption MUST be 3-8 words, dramatic, no single-word captions.\n"
+        "- Scene 1 must be a hook that creates curiosity.\n"
+        "- Include specific dates, names, and numbers.\n"
+        "- image_query must name a concrete historical person, place, or object.\n\n"
+        "Example of ONE good scene:\n"
+        '{"narration": "On September 2nd, 1666, a spark from Thomas Farriner\'s bakery on Pudding Lane '
+        'ignited a city built of wood and pitch. Within hours, London skyline was a wall of flame.", '
+        '"caption": "A spark ignites London", "image_query": "Pudding Lane London 1666"}\n\n'
+        f"Respond with JSON only, matching this shape:\n{SCHEMA_HINT}"
     )
 
 
@@ -158,4 +168,7 @@ def generate_script(topic: str, max_scenes: int | None = None, demo: bool = Fals
         )
         for s in data["scenes"]
     ]
+    words = sum(len(s.narration.split()) for s in scenes)
+    if words < 90:
+        print(f"warning: script is short ({words} words); a larger model may improve quality", flush=True)
     return Script(title=data.get("title", topic), topic=topic, scenes=scenes)

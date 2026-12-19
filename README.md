@@ -52,6 +52,15 @@ OPENAI_BASE_URL=http://127.0.0.1:1234/v1
 OPENAI_MODEL=<model loaded in LM Studio / Ollama>
 ```
 
+### Fully local (free) setup used on this machine
+
+Ollama runs inside WSL (binary at `~/.local/ollama-dist/bin/ollama`, models in `~/models/*.gguf`):
+
+- `qwen2.5-3b` — better scripts, ~1 token/s on a Ryzen 7 2700U (several minutes per script)
+- `qwen2.5-1.5b` — faster, weaker writing; fine for quick tests
+
+GGUFs were downloaded from Hugging Face (the Ollama registry CDN was slow here) and imported with `ollama create`. `run.sh` auto-starts Ollama when the local backend is configured; `scripts/start-ollama.sh` can also be run manually. To use LM Studio instead, point `OPENAI_BASE_URL` at its server port.
+
 Note: the Anthropic API requires a positive credit balance (Messages API is not covered by Claude subscriptions). If you see `credit balance is too low`, add credits at platform.claude.com or switch to a local backend.
 
 ## Configuration
