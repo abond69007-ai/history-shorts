@@ -82,7 +82,7 @@ def authorize(client_secret: Path) -> None:
     print(f"  YOUTUBE_REFRESH_TOKEN = {creds.refresh_token}")
 
 
-def build_metadata(work: Path) -> tuple[str, str, list[str]]:
+def build_metadata(work: Path) -> tuple[str, str, list[str], str]:
     data = json.loads((work / "script.json").read_text(encoding="utf-8"))
     title = (data.get("title") or work.name.replace("-", " ").title()).strip()
     topic = (data.get("topic") or title).strip()
@@ -94,14 +94,14 @@ def build_metadata(work: Path) -> tuple[str, str, list[str]]:
         "#shorts #history"
     )
     tags = ["history", "history shorts", "historical facts", "shorts", topic]
-    return title[:100], description[:5000], tags
+    return title[:100], description[:5000], tags, topic
 
 
 def upload_video(work: Path, privacy: str = "public", dry_run: bool = False) -> dict | None:
     final = work / "final.mp4"
     if not final.exists():
         raise RuntimeError(f"{final} not found")
-    title, description, tags = build_metadata(work)
+    title, description, tags, topic = build_metadata(work)
     if dry_run:
         print(f"[dry-run] {work.name}")
         print(f"  title:   {title}")
@@ -133,6 +133,7 @@ def upload_video(work: Path, privacy: str = "public", dry_run: bool = False) -> 
         "video_id": video_id,
         "url": f"https://youtube.com/shorts/{video_id}",
         "title": title,
+        "topic": topic,
         "privacy": privacy,
         "uploaded_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
@@ -180,10 +181,11 @@ def refresh_stats() -> None:
 def next_topic(topics_file: Path, ledger: dict) -> str:
     if not topics_file.exists():
         raise RuntimeError(f"{topics_file} not found; add one topic per line")
+    used = set(ledger) | {slugify(rec["topic"]) for rec in ledger.values() if rec.get("topic")}
     for line in topics_file.read_text(encoding="utf-8").splitlines():
         topic = line.strip()
         if not topic or topic.startswith("#"):
             continue
-        if slugify(topic) not in ledger:
+        if slugify(topic) not in used:
             return topic
     raise RuntimeError("topics.txt is exhausted; add more topics")
