@@ -1,0 +1,32 @@
+# Topic queue: one per line, posted top-to-bottom, already-uploaded topics skipped.
+# Edit/reorder freely; add fresh topics here to keep the daily pipeline running.
+The Great Emu War of 1932
+The Dancing Plague of 1518
+The Boston Molasses Flood
+The Christmas Truce of 1914
+The Carrington Event of 1859
+The Year Without a Summer
+The Voynich Manuscript
+The Antikythera Mechanism
+The Great Stink of London
+The Tunguska Explosion
+The Halifax Explosion of 1917
+Apollo 13's Impossible Rescue
+The D-Day Weather Forecast
+The Fall of Constantinople
+The Eruption of Krakatoa in 1883
+The Titanic's Forgotten Sister Ship
+The Berlin Airlift
+The Cuban Missile Crisis
+The Salem Witch Trials
+The Donner Party
+The Black Death
+The Taiping Rebellion
+The Irish Potato Famine
+The Louisiana Purchase
+The Hindenburg Disaster
+The Transcontinental Railroad
+The Silk Road
+Gutenberg's Printing Press
+The Library of Alexandria
+Cleopatra's Last Day

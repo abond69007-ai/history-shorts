@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 from pathlib import Path
 
@@ -10,16 +9,25 @@ from .images import fetch_image
 from .script import generate_script
 from .tts import synth_scene
 from .video import build_ass, concat, render_scene
+from .youtube import (
+    LEDGER,
+    authorize,
+    load_ledger,
+    next_topic,
+    pending_videos,
+    refresh_stats,
+    save_ledger,
+    slugify,
+    upload_video,
+)
 
-
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:60] or "video"
+COMMANDS = {"make", "yt-auth", "upload", "stats", "next-topic"}
 
 
 def make_video(topic: str, out_root: Path, max_scenes: int | None, voice: str | None, demo: bool = False) -> Path:
     print(f"[1/4] Writing script for: {topic}", flush=True)
     script = generate_script(topic, max_scenes=max_scenes, demo=demo)
-    work = out_root / _slug(script.title)
+    work = out_root / slugify(script.title)
     work.mkdir(parents=True, exist_ok=True)
     (work / "script.json").write_text(
         json.dumps(
@@ -57,16 +65,70 @@ def make_video(topic: str, out_root: Path, max_scenes: int | None, voice: str | 
     return final
 
 
+def cmd_upload(args: argparse.Namespace) -> int:
+    ledger = load_ledger()
+    out_root = Path(args.out)
+    if args.slug:
+        works = [out_root / args.slug]
+        if not works[0].is_dir():
+            raise RuntimeError(f"{works[0]} not found")
+    else:
+        works = pending_videos(out_root, ledger)
+    if not works:
+        print("Nothing to upload.")
+        return 0
+    for work in works:
+        record = upload_video(work, privacy=args.privacy, dry_run=args.dry_run)
+        if record:
+            ledger[work.name] = record
+            save_ledger(ledger)
+            print(f"uploaded {work.name}: {record['url']}")
+    if not args.dry_run:
+        print(f"Ledger: {LEDGER} (commit it so CI never double-posts)")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="history-shorts", description="Generate short-form history videos.")
-    parser.add_argument("topic", help="Historical topic, e.g. 'The fall of the Berlin Wall'")
-    parser.add_argument("--out", default="output", help="Output root directory")
-    parser.add_argument("--scenes", type=int, default=None, help="Max number of scenes")
-    parser.add_argument("--voice", default=None, help="edge-tts voice name")
-    parser.add_argument("--demo", action="store_true", help="Use a built-in sample script (no API call)")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if argv and argv[0] not in COMMANDS and argv[0] not in ("-h", "--help"):
+        argv = ["make", *argv]
+
+    parser = argparse.ArgumentParser(prog="history-shorts", description="Generate and post short-form history videos.")
+    sub = parser.add_subparsers(dest="command", required=True)
+
+    p_make = sub.add_parser("make", help="Generate a video (default when a topic is given)")
+    p_make.add_argument("topic", help="Historical topic, e.g. 'The fall of the Berlin Wall'")
+    p_make.add_argument("--out", default="output", help="Output root directory")
+    p_make.add_argument("--scenes", type=int, default=None, help="Max number of scenes")
+    p_make.add_argument("--voice", default=None, help="edge-tts voice name")
+    p_make.add_argument("--demo", action="store_true", help="Use a built-in sample script (no API call)")
+
+    p_auth = sub.add_parser("yt-auth", help="One-time YouTube OAuth; prints secrets for GitHub Actions")
+    p_auth.add_argument("client_secret", nargs="?", default="client_secret.json", help="OAuth client JSON from Google Cloud")
+
+    p_upload = sub.add_parser("upload", help="Upload rendered videos to YouTube (skips already-posted)")
+    p_upload.add_argument("slug", nargs="?", default=None, help="Specific output folder; default: all pending")
+    p_upload.add_argument("--out", default="output", help="Output root directory")
+    p_upload.add_argument("--privacy", choices=["public", "unlisted", "private"], default="public")
+    p_upload.add_argument("--dry-run", action="store_true", help="Show metadata without uploading")
+
+    sub.add_parser("stats", help="Fetch view/like counts for posted videos into state/stats.json")
+
+    p_next = sub.add_parser("next-topic", help="Print the next unposted topic from topics.txt")
+    p_next.add_argument("--topics", default="topics.txt", help="Topic queue file")
+
     args = parser.parse_args(argv)
     try:
-        make_video(args.topic, Path(args.out), args.scenes, args.voice, demo=args.demo)
+        if args.command == "make":
+            make_video(args.topic, Path(args.out), args.scenes, args.voice, demo=args.demo)
+        elif args.command == "yt-auth":
+            authorize(Path(args.client_secret))
+        elif args.command == "upload":
+            return cmd_upload(args)
+        elif args.command == "stats":
+            refresh_stats()
+        elif args.command == "next-topic":
+            print(next_topic(Path(args.topics), load_ledger()))
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1

@@ -1,6 +1,8 @@
 .env
 .env.*
 !.env.example
+.youtube-token.json
+client_secret*.json
 __pycache__/
 *.py[cod]
 .venv/

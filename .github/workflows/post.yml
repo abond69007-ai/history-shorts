@@ -1,0 +1,129 @@
+name: post-short
+
+on:
+  schedule:
+    - cron: "0 15 * * *" # daily 15:00 UTC (~10am US Eastern)
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Override topic (blank = next in topics.txt)"
+        required: false
+      privacy:
+        description: "Upload privacy"
+        type: choice
+        options: [public, unlisted, private]
+        default: public
+
+permissions:
+  contents: write
+
+concurrency:
+  group: post-short
+  cancel-in-progress: false
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SCRIPT_BACKEND: ${{ vars.SCRIPT_BACKEND || 'openai' }}
+      OPENAI_MODEL: ${{ vars.OPENAI_MODEL || 'qwen2.5:1.5b' }}
+      TTS_VOICE: ${{ vars.TTS_VOICE || 'en-US-GuyNeural' }}
+      PRIVACY: ${{ inputs.privacy || 'public' }}
+      TOPIC_INPUT: ${{ inputs.topic }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check YouTube secrets
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: |
+          if [ -z "$YOUTUBE_CLIENT_ID" ] || [ -z "$YOUTUBE_CLIENT_SECRET" ] || [ -z "$YOUTUBE_REFRESH_TOKEN" ]; then
+            echo "::error::Missing YouTube secrets. Run 'history-shorts yt-auth client_secret.json' locally and add the three values it prints as repository secrets (see README)."
+            exit 1
+          fi
+
+      - uses: astral-sh/setup-uv@v5
+
+      - run: uv sync --frozen
+
+      - name: Configure backend
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          ANTHROPIC_MODEL: ${{ vars.ANTHROPIC_MODEL }}
+          OPENAI_BASE_URL: ${{ vars.OPENAI_BASE_URL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          {
+            echo "TTS_VOICE=$TTS_VOICE"
+            echo "SCRIPT_BACKEND=$SCRIPT_BACKEND"
+            if [ "$SCRIPT_BACKEND" = "anthropic" ]; then
+              echo "ANTHROPIC_API_KEY=$ANTHROPIC_API_KEY"
+              echo "ANTHROPIC_MODEL=${ANTHROPIC_MODEL:-claude-sonnet-5-5}"
+            else
+              echo "OPENAI_BASE_URL=${OPENAI_BASE_URL:-http://127.0.0.1:11434/v1}"
+              echo "OPENAI_MODEL=$OPENAI_MODEL"
+              echo "OPENAI_API_KEY=$OPENAI_API_KEY"
+            fi
+          } > .env
+
+      - name: Cache Ollama models
+        if: env.SCRIPT_BACKEND == 'openai' && vars.OPENAI_BASE_URL == ''
+        uses: actions/cache@v4
+        with:
+          path: ~/.ollama
+          key: ollama-${{ env.OPENAI_MODEL }}
+
+      - name: Start local Ollama (free script backend)
+        if: env.SCRIPT_BACKEND == 'openai' && vars.OPENAI_BASE_URL == ''
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 1 30); do
+            curl -sS --max-time 2 http://127.0.0.1:11434/api/tags > /dev/null 2>&1 && break
+            sleep 2
+          done
+          ollama pull "$OPENAI_MODEL"
+
+      - name: Pick topic
+        id: topic
+        run: |
+          if [ -n "$TOPIC_INPUT" ]; then
+            TOPIC="$TOPIC_INPUT"
+          else
+            TOPIC=$(uv run history-shorts next-topic)
+          fi
+          echo "topic=$TOPIC" >> "$GITHUB_OUTPUT"
+          echo "Topic: $TOPIC"
+
+      - name: Generate video
+        run: uv run history-shorts make "$TOPIC"
+        env:
+          TOPIC: ${{ steps.topic.outputs.topic }}
+
+      - name: Upload to YouTube
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: uv run history-shorts upload --privacy "$PRIVACY"
+
+      - name: Refresh stats
+        continue-on-error: true
+        env:
+          YOUTUBE_CLIENT_ID: ${{ secrets.YOUTUBE_CLIENT_ID }}
+          YOUTUBE_CLIENT_SECRET: ${{ secrets.YOUTUBE_CLIENT_SECRET }}
+          YOUTUBE_REFRESH_TOKEN: ${{ secrets.YOUTUBE_REFRESH_TOKEN }}
+        run: uv run history-shorts stats
+
+      - name: Commit state
+        env:
+          TOPIC: ${{ steps.topic.outputs.topic }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add state
+          git diff --cached --quiet || git commit -m "post: $TOPIC"
+          git push
