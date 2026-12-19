@@ -117,7 +117,7 @@ def _openai_compat(prompt: str) -> str:
                 {"role": "user", "content": prompt},
             ],
         },
-        timeout=300,
+        timeout=1800,
     )
     if r.status_code != 200:
         raise RuntimeError(f"OpenAI-compatible API error ({r.status_code}): {r.text[:300]}")
