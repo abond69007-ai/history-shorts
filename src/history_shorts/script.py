@@ -23,7 +23,7 @@ SCHEMA_HINT = """{
     {
       "narration": "spoken words for this scene",
       "caption": "short on-screen text (<= 8 words)",
-      "image_query": "2-5 word search term for a public-domain historical image"
+      "image_query": "2-4 simple words naming the historical person, place, event, or object; no years or dates"
     }
   ]
 }"""
@@ -63,11 +63,11 @@ def _prompt(topic: str, n: int) -> str:
         "- Each caption MUST be 3-8 words, dramatic, no single-word captions.\n"
         "- Scene 1 must be a hook that creates curiosity.\n"
         "- Include specific dates, names, and numbers.\n"
-        "- image_query must name a concrete historical person, place, or object.\n\n"
+        "- image_query must be 1-4 simple concrete words for Wikimedia Commons (person, place, event, or object); never include years, dates, or full sentences.\n\n"
         "Example of ONE good scene:\n"
         '{"narration": "On September 2nd, 1666, a spark from Thomas Farriner\'s bakery on Pudding Lane '
         'ignited a city built of wood and pitch. Within hours, London skyline was a wall of flame.", '
-        '"caption": "A spark ignites London", "image_query": "Pudding Lane London 1666"}\n\n'
+        '"caption": "A spark ignites London", "image_query": "Great Fire of London"}\n\n'
         f"Respond with JSON only, matching this shape:\n{SCHEMA_HINT}"
     )
 

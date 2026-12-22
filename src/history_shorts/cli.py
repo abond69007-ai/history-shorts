@@ -50,7 +50,7 @@ def make_video(topic: str, out_root: Path, max_scenes: int | None, voice: str | 
         ass = work / f"cap_{i:02d}.ass"
         seg = work / f"seg_{i:02d}.mp4"
         dur = synth_scene(scene.narration, audio, voice=voice)
-        fetch_image(scene.image_query, image)
+        fetch_image(scene.image_query, image, fallbacks=[script.topic, script.title])
         build_ass(scene.caption, dur, ass)
         print(f"      scene {i}: {dur:.1f}s  '{scene.caption}'", flush=True)
         render_scene(image, audio, ass, dur, seg)

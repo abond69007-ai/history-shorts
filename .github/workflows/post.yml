@@ -1,8 +1,10 @@
 name: post-short
 
 on:
-  schedule:
-    - cron: "0 15 * * *" # daily 15:00 UTC (~10am US Eastern)
+  # Scheduled auto-posting paused 2026-12-21 while image fetching is fixed.
+  # Re-enable the schedule block below when ready to resume daily posts.
+  # schedule:
+  #   - cron: "0 15 * * *" # daily 15:00 UTC (~10am US Eastern)
   workflow_dispatch:
     inputs:
       topic:
